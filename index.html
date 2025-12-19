@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>لعبة النطاط - أحمد عبد الوهاب</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #87CEEB, #E0F7FA);
+            font-family: 'Cairo', sans-serif;
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            height: 100vh;
+            max-height: 800px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.2);
+            background-color: #fff;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #score-board {
+            padding: 20px;
+            font-size: 24px;
+            font-weight: 900;
+            color: #333;
+            text-shadow: 2px 2px 0px white;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .dev-credit-ingame {
+            text-align: center;
+            padding-bottom: 10px;
+            font-size: 12px;
+            color: rgba(0,0,0,0.3);
+            font-weight: bold;
+        }
+
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            color: #FF6B6B;
+            font-size: 40px;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 0px #333;
+        }
+
+        p {
+            font-size: 18px;
+            color: #555;
+            margin-bottom: 20px;
+        }
+
+        .dev-name {
+            margin-top: 20px;
+            font-size: 16px;
+            color: #4ECDC4;
+            font-weight: bold;
+            border: 2px dashed #4ECDC4;
+            padding: 5px 15px;
+            border-radius: 15px;
+        }
+
+        button {
+            background: #4ECDC4;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 22px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-family: 'Cairo', sans-serif;
+            box-shadow: 0 5px 0 #369b94;
+            transition: transform 0.1s;
+            margin-top: 20px;
+        }
+
+        button:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #369b94;
+        }
+
+        .controls-hint {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #777;
+        }
+        
+        /* زر الصوت */
+        #sound-toggle {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: auto;
+            background: rgba(255,255,255,0.8);
+            border: 2px solid #333;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            font-size: 20px;
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui-layer">
+            <div id="score-board">
+                <span>النتيجة: <span id="scoreVal">0</span></span>
+            </div>
+            <!-- زر التحكم بالصوت -->
+            <div id="sound-toggle" onclick="toggleSound()">🔊</div>
+            <div class="dev-credit-ingame">برمجة: أحمد عبد الوهاب</div>
+        </div>
+
+        <div id="start-screen">
+            <h1>النطاط السريع</h1>
+            <p>المنصة الصفراء هتنط عليها مرة واحدة بس! ⚠️</p>
+            <div class="dev-name">برمجة: أحمد عبد الوهاب</div>
+            <button onclick="startGame()">انطلاق</button>
+            <div class="controls-hint">
+                حرك إصبعك ليتحرك اللاعب معك
+            </div>
+        </div>
+
+        <div id="game-over-screen" class="hidden">
+            <h1>حظ أوفر!</h1>
+            <p>النتيجة النهائية: <span id="finalScore">0</span></p>
+            <div class="dev-name">برمجة: أحمد عبد الوهاب</div>
+            <button onclick="resetGame()">إعادة المحاولة</button>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreElement = document.getElementById('scoreVal');
+    const finalScoreElement = document.getElementById('finalScore');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const soundToggleBtn = document.getElementById('sound-toggle');
+
+    let width, height;
+    let gameLoopId;
+    let isGameOver = false;
+    let score = 0;
+    
+    // إعدادات الصوت
+    let audioCtx = null;
+    let isSoundOn = true;
+
+    // تهيئة نظام الصوت
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    // دالة لتوليد الأصوات (Synthesis)
+    function playSound(type) {
+        if (!isSoundOn || !audioCtx) return;
+
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+
+        if (type === 'jump') {
+            // صوت قفز (تردد يتغير من منخفض لمرتفع)
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.linearRampToValueAtTime(300, now + 0.1);
+            gainNode.gain.setValueAtTime(0.3, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        } 
+        else if (type === 'break') {
+            // صوت انكسار (موجة مربعة قصيرة)
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(100, now);
+            osc.frequency.exponentialRampToValueAtTime(40, now + 0.1);
+            gainNode.gain.setValueAtTime(0.2, now);
+            gainNode.gain.linearRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        }
+        else if (type === 'rocket') {
+            // صوت صاروخ (تشويش أو تردد عالي مستمر قليلاً)
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(100, now);
+            osc.frequency.linearRampToValueAtTime(800, now + 0.5);
+            gainNode.gain.setValueAtTime(0.1, now);
+            gainNode.gain.linearRampToValueAtTime(0, now + 0.5);
+            osc.start(now);
+            osc.stop(now + 0.5);
+        }
+    }
+
+    function toggleSound() {
+        isSoundOn = !isSoundOn;
+        soundToggleBtn.innerText = isSoundOn ? '🔊' : '🔇';
+    }
+
+    // إعدادات الفيزياء
+    const gravity = 0.4;
+    const jumpForce = -11; 
+    const rocketForce = -35;
+
+    const player = {
+        x: 0,
+        y: 0,
+        width: 40,
+        height: 40,
+        vx: 0, 
+        vy: 0,
+        speed: 7, 
+        friction: 0.85, 
+        color: '#FFD93D',
+        scaleX: 1,
+        scaleY: 1,
+        hasRocket: false,
+        rocketTimer: 0
+    };
+
+    let platforms = [];
+    const platformWidth = 70;
+    const platformHeight = 16;
+    const platformGapY = 85;
+
+    const TYPE_NORMAL = 0;
+    const TYPE_MOVING = 1;   
+    const TYPE_BREAKABLE = 2; 
+
+    let keys = {
+        ArrowLeft: false,
+        ArrowRight: false
+    };
+
+    let isTouching = false;
+    let touchTargetX = 0;
+
+    function resize() {
+        width = canvas.parentElement.clientWidth;
+        height = canvas.parentElement.clientHeight;
+        canvas.width = width;
+        canvas.height = height;
+    }
+    
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- نظام التحكم ---
+    window.addEventListener('keydown', (e) => {
+        if(keys.hasOwnProperty(e.code)) keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if(keys.hasOwnProperty(e.code)) keys[e.code] = false;
+    });
+
+    canvas.addEventListener('touchstart', handleTouchStart);
+    canvas.addEventListener('touchmove', handleTouchMove);
+    canvas.addEventListener('touchend', handleTouchEnd);
+
+    function handleTouchStart(e) {
+        e.preventDefault();
+        // تفعيل الصوت عند أول لمسة للموبايل (مهم للمتصفحات)
+        initAudio();
+        isTouching = true;
+        updateTouchPos(e);
+    }
+
+    function handleTouchMove(e) {
+        e.preventDefault();
+        updateTouchPos(e);
+    }
+
+    function handleTouchEnd(e) {
+        e.preventDefault();
+        isTouching = false;
+    }
+
+    function updateTouchPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        touchTargetX = e.touches[0].clientX - rect.left;
+    }
+
+    // --- منطق اللعبة ---
+
+    function initGame() {
+        score = 0;
+        scoreElement.innerText = score;
+        isGameOver = false;
+
+        player.x = width / 2 - player.width / 2;
+        player.y = height - 150;
+        player.vx = 0;
+        player.vy = jumpForce;
+        player.scaleX = 1;
+        player.scaleY = 1;
+        player.hasRocket = false;
+
+        platforms = [];
+        platforms.push({ x: width/2 - platformWidth/2, y: height - 60, type: TYPE_NORMAL });
+
+        for (let i = 1; i < 15; i++) {
+            generatePlatform(height - 60 - (i * platformGapY));
+        }
+        
+        // تشغيل صوت بداية بسيط
+        playSound('jump');
+    }
+
+    function generatePlatform(yPos) {
+        let type = TYPE_NORMAL;
+        let xPos = Math.random() * (width - platformWidth);
+        let speed = 0;
+        let rocket = false;
+
+        if (score > 500) {
+            const rand = Math.random();
+            if (rand < 0.2) type = TYPE_MOVING;
+            else if (rand < 0.3) type = TYPE_BREAKABLE;
+        }
+        
+        if (score > 2000) {
+            const rand = Math.random();
+            if (rand < 0.3) type = TYPE_MOVING;
+            else if (rand < 0.5) type = TYPE_BREAKABLE;
+        }
+
+        if (type === TYPE_MOVING) {
+            speed = 2 + Math.random() * 2;
+            if (Math.random() < 0.5) speed *= -1;
+        }
+
+        if (type === TYPE_NORMAL && Math.random() < 0.05 && score > 200) {
+            rocket = true;
+        }
+
+        platforms.push({ 
+            x: xPos, 
+            y: yPos, 
+            type: type, 
+            speed: speed,
+            isBroken: false,
+            hasRocket: rocket,
+            breakAnim: 0
+        });
+    }
+
+    function update() {
+        if (isGameOver) return;
+
+        // 1. الحركة
+        if (isTouching) {
+            const playerCenter = player.x + player.width / 2;
+            const diff = touchTargetX - playerCenter;
+            const sensitivity = 0.15; 
+            player.vx = diff * sensitivity;
+            const maxTouchSpeed = 9;
+            if (player.vx > maxTouchSpeed) player.vx = maxTouchSpeed;
+            if (player.vx < -maxTouchSpeed) player.vx = -maxTouchSpeed;
+        } else {
+            if (keys.ArrowLeft) {
+                player.vx = -player.speed;
+                player.facing = -1;
+            } else if (keys.ArrowRight) {
+                player.vx = player.speed;
+                player.facing = 1;
+            } else {
+                player.vx *= player.friction; 
+                if (Math.abs(player.vx) < 0.5) player.vx = 0;
+            }
+        }
+
+        player.x += player.vx;
+
+        if (player.x + player.width < 0) player.x = width;
+        else if (player.x > width) player.x = -player.width;
+
+        // 2. الجاذبية
+        player.vy += gravity;
+        player.y += player.vy;
+
+        player.scaleX += (1 - player.scaleX) * 0.1;
+        player.scaleY += (1 - player.scaleY) * 0.1;
+
+        if (player.hasRocket && player.vy > -5) {
+            player.hasRocket = false;
+        }
+
+        // 3. المنصات
+        platforms.forEach(p => {
+            if (p.type === TYPE_MOVING) {
+                p.x += p.speed;
+                if (p.x < 0 || p.x + platformWidth > width) {
+                    p.speed *= -1;
+                }
+            }
+
+            // التعامل مع سقوط المنصة المكسورة
+            if (p.isBroken) {
+                p.breakAnim += 4; // تسقط بسرعة أكبر
+                p.y += p.breakAnim;
+                return; // لا تصادم مرة أخرى
+            }
+
+            if (p.hasRocket && !player.hasRocket) {
+                const rocketX = p.x + platformWidth/2 - 10;
+                const rocketY = p.y - 30;
+                
+                if (
+                    player.x < rocketX + 20 &&
+                    player.x + player.width > rocketX &&
+                    player.y < rocketY + 30 &&
+                    player.y + player.height > rocketY
+                ) {
+                    p.hasRocket = false;
+                    player.vy = rocketForce;
+                    player.hasRocket = true;
+                    playSound('rocket');
+                }
+            }
+
+            // منطق القفز
+            if (player.vy > 0 && !player.hasRocket) {
+                if (
+                    player.x + player.width * 0.7 > p.x && 
+                    player.x + player.width * 0.3 < p.x + platformWidth &&
+                    player.y + player.height > p.y &&
+                    player.y + player.height < p.y + platformHeight + player.vy
+                ) {
+                    // منطق المنصة الهشة الجديد: اقفز ثم اكسرها
+                    player.vy = jumpForce;
+                    player.scaleX = 1.3;
+                    player.scaleY = 0.7;
+
+                    if (p.type === TYPE_BREAKABLE) {
+                        p.isBroken = true; // حدد أنها انكسرت
+                        playSound('break');
+                    } else {
+                        playSound('jump');
+                    }
+                    
+                    if (p.type === TYPE_MOVING) {
+                        player.vy = jumpForce - 2;
+                    }
+                }
+            }
+        });
+
+        // 4. الكاميرا
+        const targetY = height / 2;
+        if (player.y < targetY) {
+            const diff = targetY - player.y;
+            player.y = targetY;
+            
+            platforms.forEach(p => {
+                p.y += diff;
+            });
+
+            score += Math.floor(diff);
+            scoreElement.innerText = score;
+
+            platforms = platforms.filter(p => p.y < height);
+            
+            const highestPlatform = platforms.reduce((min, p) => p.y < min.y ? p : min, platforms[0]);
+            if (highestPlatform.y > platformGapY) {
+                 generatePlatform(highestPlatform.y - platformGapY);
+            }
+        }
+
+        // 5. الخسارة
+        if (player.y > height) {
+            gameOver();
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        // رسم المنصات
+        platforms.forEach(p => {
+            let color, strokeColor;
+            
+            if (p.type === TYPE_NORMAL) {
+                color = '#6BCB77'; 
+                strokeColor = '#4D9658';
+            } else if (p.type === TYPE_MOVING) {
+                color = '#4FAEF7'; 
+                strokeColor = '#2D86C5';
+            } else if (p.type === TYPE_BREAKABLE) {
+                color = '#F7D04F'; 
+                strokeColor = '#C5A02D';
+            }
+
+            if (p.isBroken) {
+                // شكل المنصة وهي بتتكسر
+                ctx.fillStyle = color;
+                ctx.globalAlpha = Math.max(0, 1 - p.breakAnim / 50);
+                
+                // الجزء الأيسر
+                ctx.save(); 
+                ctx.translate(p.x, p.y); 
+                ctx.rotate(-0.3); // زاوية أكبر للانكسار
+                ctx.fillRect(0, 0, platformWidth/2 - 2, platformHeight); 
+                ctx.restore();
+                
+                // الجزء الأيمن
+                ctx.save(); 
+                ctx.translate(p.x + platformWidth/2 + 2, p.y); 
+                ctx.rotate(0.3);
+                ctx.fillRect(0, 0, platformWidth/2 - 2, platformHeight); 
+                ctx.restore();
+                
+                ctx.globalAlpha = 1;
+            } else {
+                ctx.fillStyle = color;
+                ctx.strokeStyle = strokeColor;
+                ctx.lineWidth = 2;
+                
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(p.x, p.y, platformWidth, platformHeight, 8);
+                else ctx.rect(p.x, p.y, platformWidth, platformHeight);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                ctx.fillRect(p.x + 5, p.y + 2, platformWidth - 10, 4);
+                
+                // رسم خط متعرج في المنصة الهشة عشان تبان إنها ضعيفة
+                if (p.type === TYPE_BREAKABLE) {
+                    ctx.strokeStyle = '#C5A02D';
+                    ctx.beginPath();
+                    ctx.moveTo(p.x + platformWidth/2, p.y + 2);
+                    ctx.lineTo(p.x + platformWidth/2 - 5, p.y + 8);
+                    ctx.lineTo(p.x + platformWidth/2 + 5, p.y + 12);
+                    ctx.stroke();
+                }
+
+                if (p.hasRocket) {
+                    drawRocketItem(p.x + platformWidth/2, p.y);
+                }
+            }
+        });
+
+        drawPlayer();
+    }
+
+    function drawRocketItem(x, y) {
+        ctx.save();
+        ctx.translate(x, y - 25);
+        ctx.fillStyle = '#FF4545';
+        ctx.beginPath(); ctx.ellipse(0, 0, 8, 15, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = 'white'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#666';
+        ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(-12, 15); ctx.lineTo(-5, 12); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(8, 5); ctx.lineTo(12, 15); ctx.lineTo(5, 12); ctx.fill();
+        ctx.restore();
+    }
+
+    function drawPlayer() {
+        ctx.save();
+        
+        const centerX = player.x + player.width/2;
+        const centerY = player.y + player.height/2;
+        ctx.translate(centerX, centerY);
+        ctx.scale(player.scaleX, player.scaleY);
+        
+        if (player.hasRocket) {
+            ctx.save();
+            ctx.translate(0, 0);
+            ctx.fillStyle = '#FF4545';
+            ctx.fillRect(-10, -10, 20, 30);
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath(); ctx.moveTo(-8, 20); ctx.lineTo(0, 35 + Math.random()*10); ctx.lineTo(8, 20); ctx.fill();
+            ctx.restore();
+        }
+
+        ctx.translate(-centerX, -centerY);
+        ctx.translate(centerX, centerY);
+        ctx.scale(player.scaleX, player.scaleY);
+        ctx.translate(-centerX, -centerY);
+
+        ctx.fillStyle = player.color;
+        ctx.beginPath();
+        ctx.arc(player.x + player.width/2, player.y + player.height/2, player.width/2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = '#E6B800';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // العيون تتحرك باتجاه الحركة
+        let lookDir = 0;
+        if (isTouching) {
+             const diff = touchTargetX - centerX;
+             lookDir = diff > 20 ? 3 : (diff < -20 ? -3 : 0);
+        } else {
+             lookDir = player.vx > 0.5 ? 3 : (player.vx < -0.5 ? -3 : 0);
+        }
+        
+        ctx.fillStyle = 'white';
+        ctx.beginPath(); ctx.arc(player.x + 12 + lookDir, player.y + 15, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(player.x + 28 + lookDir, player.y + 15, 7, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = 'black';
+        ctx.beginPath(); ctx.arc(player.x + 12 + lookDir, player.y + 15, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(player.x + 28 + lookDir, player.y + 15, 3, 0, Math.PI * 2); ctx.fill();
+
+        // الفم
+        ctx.beginPath();
+        if (player.hasRocket) {
+            ctx.ellipse(player.x + 20 + lookDir, player.y + 30, 6, 8, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#333'; ctx.fill();
+        } else if (player.vy < 0) {
+            ctx.ellipse(player.x + 20 + lookDir, player.y + 28, 4, 6, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#333'; ctx.fill();
+        } else {
+            ctx.arc(player.x + 20 + lookDir, player.y + 25, 8, 0.2, Math.PI - 0.2);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    function loop() {
+        if (!isGameOver) {
+            update();
+            draw();
+            gameLoopId = requestAnimationFrame(loop);
+        }
+    }
+
+    function startGame() {
+        initAudio(); // تهيئة الصوت عند الضغط
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        initGame();
+        loop();
+    }
+
+    function gameOver() {
+        isGameOver = true;
+        cancelAnimationFrame(gameLoopId);
+        finalScoreElement.innerText = score;
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    function resetGame() {
+        startGame();
+    }
+    
+    if (!ctx.roundRect) {
+        ctx.roundRect = function(x, y, w, h, r) { this.rect(x, y, w, h); };
+    }
+
+</script>
+</body>
+</html>
+
